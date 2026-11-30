@@ -1,0 +1,18 @@
+{
+  "places": [
+    {
+      "id": "places/1",
+      "displayName": {"text": "Acme Dental"},
+      "formattedAddress": "123 Main St, Dhaka",
+      "location": {"latitude": 23.8, "longitude": 90.4},
+      "googleMapsUri": "https://maps.google.com/?cid=1",
+      "types": ["dentist", "health"],
+      "nationalPhoneNumber": "01712345678",
+      "internationalPhoneNumber": "+880 1712-345678",
+      "websiteUri": "https://acme-dental.com/?utm_source=google",
+      "rating": 4.5,
+      "userRatingCount": 120
+    }
+  ],
+  "nextPageToken": "tok2"
+}

@@ -1,0 +1,13 @@
+{
+  "places": [
+    {
+      "id": "places/2",
+      "displayName": {"text": "Beta Clinic"},
+      "formattedAddress": "456 Road, Dhaka",
+      "location": {"latitude": 23.9, "longitude": 90.5},
+      "googleMapsUri": "https://maps.google.com/?cid=2",
+      "types": ["dentist"],
+      "websiteUri": "https://beta-clinic.com"
+    }
+  ]
+}

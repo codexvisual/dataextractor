@@ -1,0 +1,30 @@
+{
+  "elements": [
+    {
+      "type": "node",
+      "id": 1,
+      "lat": 23.8,
+      "lon": 90.4,
+      "tags": {
+        "name": "Acme Dental",
+        "amenity": "dentist",
+        "phone": "+8801712345678",
+        "website": "https://acme-dental.com",
+        "email": "info@acme-dental.com",
+        "addr:street": "123 Main St",
+        "addr:city": "Dhaka",
+        "addr:country": "BD"
+      }
+    },
+    {
+      "type": "node",
+      "id": 2,
+      "lat": 23.9,
+      "lon": 90.5,
+      "tags": {
+        "name": "No Contact Clinic",
+        "amenity": "dentist"
+      }
+    }
+  ]
+}

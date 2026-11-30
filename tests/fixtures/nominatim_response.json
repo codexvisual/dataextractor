@@ -1,0 +1,10 @@
+[
+  {
+    "lat": "23.8103",
+    "lon": "90.4125",
+    "display_name": "Dhaka, Bangladesh",
+    "boundingbox": ["23.6", "24.0", "90.2", "90.6"],
+    "osm_type": "relation",
+    "osm_id": 12345
+  }
+]

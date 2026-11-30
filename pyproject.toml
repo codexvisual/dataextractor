@@ -1,0 +1,22 @@
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "N", "S", "C4", "SIM", "RUF"]
+ignore = ["S101", "S603", "S607", "E501", "S608", "SIM115", "S105", "SIM102", "N818", "S311", "B904", "S110", "RUF059", "RUF015", "RUF034"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["extractor"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["phonenumbers", "email_validator", "bs4", "openpyxl", "openpyxl.*", "streamlit", "pandas", "respx", "lxml"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-q --cov=src/extractor --cov-report=term-missing"
