@@ -41,8 +41,14 @@ class OSMSource:
         url = "https://nominatim.openstreetmap.org/search"
         params = {"q": location, "format": "json", "limit": 1, "addressdetails": 1}
         headers = {"User-Agent": f"DataExtractorBot/1.0 (+contact: {settings.user_agent_contact})"}
-        resp = self.http.get(url, params=params, headers=headers)
-        resp.raise_for_status()
+        try:
+            resp = self.http.get(url, params=params, headers=headers)
+            resp.raise_for_status()
+        except Exception as exc:
+            raise RuntimeError(
+                "OpenStreetMap geocoder is unavailable or blocked (Nominatim). "
+                "Try again later or use Google Places/Website sources."
+            ) from exc
         data = resp.json()
         if not data:
             return None
@@ -92,8 +98,14 @@ class OSMSource:
         if cached is None:
             self.limiter.acquire("osm_overpass")
             url = "https://overpass-api.de/api/interpreter"
-            resp = self.http.post(url, data={"data": query})
-            resp.raise_for_status()
+            try:
+                resp = self.http.post(url, data={"data": query})
+                resp.raise_for_status()
+            except Exception as exc:
+                raise RuntimeError(
+                    "OpenStreetMap Overpass API is unavailable or blocked. "
+                    "Try again later or use Google Places/Website sources."
+                ) from exc
             data = resp.json()
             cache_set(self.db_path, cache_key, data)
             self.limiter.record_success("osm_overpass")
