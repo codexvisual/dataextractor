@@ -5,7 +5,7 @@
 - `httpx` is the shared HTTP client; `respx` is used for mocked tests.
 - Location radius is accepted in UI but Google Places `locationBias` is not wired (text query includes location); documented as limitation.
 - OSM geocoding tries Nominatim first and falls back to Photon (free, key-less OSM geocoder); bounding box clamped for fast Overpass queries.
-- OSM POI queries try multiple Overpass mirrors with retries; no API key required.
+- OSM POI queries try multiple Overpass mirrors with retries; when Overpass has no area data, Photon POI search is used as fallback. No API key required.
 - Website crawler aggregates all extracted data into a single Record per domain; phones store the first valid number.
 - Daily usage dates use UTC.
 - `max_billable_requests_this_run` is tracked per GooglePlacesSource instance and enforced inside the source; pipeline stops on `FatalJobError`.

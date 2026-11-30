@@ -100,6 +100,50 @@ class OSMSource:
                     continue
         return None
 
+    def _photon_elements(self, task: Task) -> list[dict[str, Any]]:
+        """POI fallback via Photon when Overpass has no area data."""
+        q = f"{task.keyword} {task.location}".strip()
+        cache_key = "photon_poi:" + q.lower()
+        cached = cache_get(self.db_path, cache_key, self.cache_ttl_days)
+        if cached is not None:
+            return cached  # type: ignore[no-any-return]
+        for _ in range(2):
+            try:
+                self.limiter.acquire("osm_nominatim")
+                resp = self.http.get(
+                    "https://photon.komoot.io/api/",
+                    params={"q": q, "limit": min(50, self.max_results)},
+                    headers={"User-Agent": f"DataExtractorBot/1.0 (+contact: {settings.user_agent_contact})"},
+                )
+                resp.raise_for_status()
+                features = resp.json().get("features", [])
+                elements: list[dict[str, Any]] = []
+                for idx, feat in enumerate(features):
+                    props = feat.get("properties") or {}
+                    lon, lat = feat.get("geometry", {}).get("coordinates", [0.0, 0.0])
+                    tags = {
+                        "name": props.get("name") or "",
+                        "amenity": props.get("osm_value") if props.get("osm_key") == "amenity" else "",
+                        "addr:street": props.get("street") or "",
+                        "addr:city": props.get("city") or "",
+                        "addr:country": props.get("country") or "",
+                    }
+                    elements.append(
+                        {
+                            "type": "node",
+                            "id": props.get("osm_id") or idx,
+                            "lat": lat,
+                            "lon": lon,
+                            "tags": tags,
+                        }
+                    )
+                cache_set(self.db_path, cache_key, elements)
+                self.limiter.record_success("osm_nominatim")
+                return elements
+            except Exception:
+                continue
+        return []
+
     def run(self, task: Task) -> list[Record]:
         location = task.location
         geo = self._geocode(location)
@@ -168,8 +212,13 @@ class OSMSource:
                 )
 
         elements = cached.get("elements", []) if isinstance(cached, dict) else []
+        if not elements:
+            # Overpass mirrors may have no data for this area; fall back to
+            # Photon POI search (also OSM-based, free and key-less).
+            elements = self._photon_elements(task)
+
         records: list[Record] = []
-        seen_ids: set[tuple[str, int]] = set()
+        seen_ids: set[tuple[Any, Any]] = set()
         for el in elements:
             eid = (el.get("type"), el.get("id"))
             if eid in seen_ids:
@@ -195,11 +244,11 @@ class OSMSource:
             display_phone, e164 = normalize_phone(phone_raw, self.region)
             website = tags.get("website") or tags.get("contact:website") or ""
             email = tags.get("email") or tags.get("contact:email") or ""
-            lat = el.get("lat")
-            lon = el.get("lon")
-            if lat is None and isinstance(el.get("center"), dict):
-                lat = el["center"].get("lat")
-                lon = el["center"].get("lon")
+            plat: float | None = el.get("lat")
+            plon: float | None = el.get("lon")
+            if plat is None and isinstance(el.get("center"), dict):
+                plat = el["center"].get("lat")
+                plon = el["center"].get("lon")
             category = (
                 tags.get("amenity")
                 or tags.get("shop")
@@ -217,8 +266,8 @@ class OSMSource:
                 phone_e164=e164 or "",
                 email=email,
                 website=website,
-                latitude=lat,
-                longitude=lon,
+                latitude=plat,
+                longitude=plon,
                 source="osm",
                 keyword=task.keyword,
                 location_query=task.location,
