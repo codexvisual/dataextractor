@@ -45,7 +45,8 @@ class GooglePlacesSource:
 
     def run(self, task: Task) -> list[Record]:
         if not self.api_key:
-            raise FatalJobError("Google Places API key is required.")
+            # Google Places is optional; skip gracefully when no key is provided.
+            return []
         records: list[Record] = []
         page_token: str | None = task.page_token
         while len(records) < self.max_results_per_keyword:

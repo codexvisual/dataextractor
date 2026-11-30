@@ -109,10 +109,12 @@ with tab_main:
 
     st.subheader("Sources")
     col1, col2, col3, col4 = st.columns(4)
-    src_google = col1.checkbox("Google Places", value=True)
+    src_google = col1.checkbox("Google Places", value=bool(google_key), disabled=not bool(google_key))
+    if not google_key:
+        col1.caption("Add a Google key to enable")
     src_osm = col2.checkbox("OpenStreetMap", value=True)
     src_website = col3.checkbox("Website Crawler", value=True)
-    src_youtube = col4.checkbox("YouTube", value=False)
+    src_youtube = col4.checkbox("YouTube", value=False, disabled=not bool(youtube_key))
     src_websearch = False
     if config.settings.searxng_url:
         src_websearch = st.checkbox("Web search (SearXNG)", value=False)
