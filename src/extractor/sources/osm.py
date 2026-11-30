@@ -33,29 +33,72 @@ class OSMSource:
         self.region = region or settings.default_region
 
     def _geocode(self, location: str) -> dict[str, Any] | None:
-        cache_key = "nominatim:" + location.lower()
+        cache_key = "geocode:" + location.lower()
         cached = cache_get(self.db_path, cache_key, self.cache_ttl_days)
         if cached is not None:
             return cached  # type: ignore[no-any-return]
-        self.limiter.acquire("osm_nominatim")
-        url = "https://nominatim.openstreetmap.org/search"
-        params = {"q": location, "format": "json", "limit": 1, "addressdetails": 1}
+
         headers = {"User-Agent": f"DataExtractorBot/1.0 (+contact: {settings.user_agent_contact})"}
-        try:
-            resp = self.http.get(url, params=params, headers=headers)
-            resp.raise_for_status()
-        except Exception as exc:
-            raise RuntimeError(
-                "OpenStreetMap geocoder is unavailable or blocked (Nominatim). "
-                "Try again later or use Google Places/Website sources."
-            ) from exc
-        data = resp.json()
-        if not data:
-            return None
-        result: dict[str, Any] = data[0]
-        cache_set(self.db_path, cache_key, result)
-        self.limiter.record_success("osm_nominatim")
-        return result
+        # Nominatim first; Photon (also OSM-based, free, key-less) as fallback.
+        for backend in ("nominatim", "photon"):
+            for _ in range(2):  # transient network retries
+                try:
+                    self.limiter.acquire("osm_nominatim")
+                    if backend == "nominatim":
+                        resp = self.http.get(
+                            "https://nominatim.openstreetmap.org/search",
+                            params={"q": location, "format": "json", "limit": 1, "addressdetails": 1},
+                            headers=headers,
+                        )
+                        resp.raise_for_status()
+                        data = resp.json()
+                        if not data:
+                            break
+                        result: dict[str, Any] = data[0]
+                    else:
+                        resp = self.http.get(
+                            "https://photon.komoot.io/api/",
+                            params={"q": location, "limit": 5},
+                            headers=headers,
+                        )
+                        resp.raise_for_status()
+                        features = resp.json().get("features", [])
+                        if not features:
+                            break
+                        # prefer the feature with the largest extent (city/region, not a POI)
+                        def _span(f: dict[str, Any]) -> float:
+                            e = (f.get("properties") or {}).get("extent")
+                            if e and len(e) == 4:
+                                return abs(float(e[2]) - float(e[0])) * abs(float(e[1]) - float(e[3]))
+                            return 0.0
+
+                        feat = max(features, key=_span)
+                        props = feat.get("properties") or {}
+                        lon, lat = feat.get("geometry", {}).get("coordinates", [0.0, 0.0])
+                        extent = props.get("extent")
+                        if extent and len(extent) == 4:
+                            bbox = [extent[3], extent[1], extent[0], extent[2]]
+                        else:
+                            bbox = [
+                                float(lat) - 0.1,
+                                float(lat) + 0.1,
+                                float(lon) - 0.1,
+                                float(lon) + 0.1,
+                            ]
+                        result = {
+                            "lat": str(lat),
+                            "lon": str(lon),
+                            "display_name": props.get("name") or location,
+                            "boundingbox": bbox,
+                            "osm_type": props.get("osm_type"),
+                            "osm_id": props.get("osm_id"),
+                        }
+                    cache_set(self.db_path, cache_key, result)
+                    self.limiter.record_success("osm_nominatim")
+                    return result
+                except Exception:
+                    continue
+        return None
 
     def run(self, task: Task) -> list[Record]:
         location = task.location
@@ -64,14 +107,16 @@ class OSMSource:
             return []
         bbox = geo.get("boundingbox")
         if bbox and len(bbox) == 4:
-            south, north, west, east = bbox[0], bbox[1], bbox[2], bbox[3]
-            bbox_str = f"{south},{west},{north},{east}"
+            south, north, west, east = (float(x) for x in bbox)
         else:
-            lat = geo.get("lat")
-            lon = geo.get("lon")
-            bbox_str = (
-                f"{float(lat or 0) - 0.1},{float(lon or 0) - 0.1},{float(lat or 0) + 0.1},{float(lon or 0) + 0.1}"
-            )
+            lat = float(geo.get("lat") or 0)
+            lon = float(geo.get("lon") or 0)
+            south, north, west, east = lat - 0.1, lat + 0.1, lon - 0.1, lon + 0.1
+        # Clamp large areas so Overpass queries stay fast and reliable.
+        clat, clon = (south + north) / 2, (west + east) / 2
+        south, north = max(south, clat - 0.5), min(north, clat + 0.5)
+        west, east = max(west, clon - 0.5), min(east, clon + 0.5)
+        bbox_str = f"{south},{west},{north},{east}"
 
         tag = KEYWORD_TAG_MAP.get(task.keyword.strip().lower())
         # Build Overpass query
@@ -96,20 +141,31 @@ class OSMSource:
         cache_key = "overpass:" + hashlib.sha256(query.encode()).hexdigest()
         cached = cache_get(self.db_path, cache_key, self.cache_ttl_days)
         if cached is None:
-            self.limiter.acquire("osm_overpass")
-            url = "https://overpass-api.de/api/interpreter"
-            try:
-                resp = self.http.post(url, data={"data": query})
-                resp.raise_for_status()
-            except Exception as exc:
+            endpoints = (
+                "https://overpass.osm.ch/api/interpreter",
+                "https://overpass-api.de/api/interpreter",
+                "https://overpass.kumi.systems/api/interpreter",
+            )
+            for url in endpoints:
+                for _ in range(2):  # transient network retries
+                    try:
+                        self.limiter.acquire("osm_overpass")
+                        resp = self.http.post(url, data={"data": query})
+                        resp.raise_for_status()
+                        data = resp.json()
+                        cache_set(self.db_path, cache_key, data)
+                        self.limiter.record_success("osm_overpass")
+                        cached = data
+                        break
+                    except Exception:
+                        continue
+                if cached is not None:
+                    break
+            if cached is None:
                 raise RuntimeError(
                     "OpenStreetMap Overpass API is unavailable or blocked. "
                     "Try again later or use Google Places/Website sources."
-                ) from exc
-            data = resp.json()
-            cache_set(self.db_path, cache_key, data)
-            self.limiter.record_success("osm_overpass")
-            cached = data
+                )
 
         elements = cached.get("elements", []) if isinstance(cached, dict) else []
         records: list[Record] = []
