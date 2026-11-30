@@ -13,7 +13,29 @@ import streamlit as st
 from extractor import config, db, export, pipeline
 from extractor.cleaning import deduplicate
 
-st.set_page_config(page_title="Keyword Data Extractor", layout="wide")
+st.set_page_config(page_title="Keyword Data Extractor", layout="wide", page_icon="🔎")
+
+st.markdown(
+    """
+    <style>
+    .main .block-container { padding-top: 1.5rem; padding-bottom: 2rem; max-width: 1400px; }
+    .hero { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: white; padding: 1.5rem 2rem; border-radius: 16px; margin-bottom: 1.5rem; }
+    .hero h1 { margin: 0; font-size: 2rem; }
+    .hero p { margin: 0.25rem 0 0; opacity: 0.85; }
+    .metric-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem; text-align: center; }
+    .metric-card h3 { margin: 0; font-size: 1.5rem; color: #1e3a8a; }
+    .metric-card span { color: #64748b; font-size: 0.85rem; }
+    div[data-testid="stSidebar"] { background: #f1f5f9; }
+    @media (max-width: 768px) {
+        .hero h1 { font-size: 1.4rem; }
+        .main .block-container { padding-left: 0.75rem; padding-right: 0.75rem; }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown('<div class="hero"><h1>Keyword Data Extractor</h1><p>Collect, dedupe and export business data from Google Places, OSM and websites.</p></div>', unsafe_allow_html=True)
 
 db.init_db(config.settings.db_path)
 
@@ -23,8 +45,7 @@ if "job_id" not in st.session_state:
 if "running" not in st.session_state:
     st.session_state.running = False
 
-st.title("Keyword Data Extractor")
-st.caption("Collect business data from Google Places, OSM, websites, and more.")
+# Title rendered in hero above
 
 # Sidebar
 with st.sidebar:
